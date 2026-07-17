@@ -6,17 +6,20 @@ import com.ems.employee_management_system.dto.request.LoginRequest;
 import com.ems.employee_management_system.dto.request.RegisterRequest;
 import com.ems.employee_management_system.dto.request.ResetPasswordRequest;
 import com.ems.employee_management_system.dto.response.AuthResponse;
+import com.ems.employee_management_system.entity.Employee;
 import com.ems.employee_management_system.entity.Role;
 import com.ems.employee_management_system.entity.User;
 import com.ems.employee_management_system.exception.DuplicateResourceException;
 import com.ems.employee_management_system.exception.InvalidCredentialsException;
 import com.ems.employee_management_system.exception.ResourceNotFoundException;
 import com.ems.employee_management_system.exception.TokenExpiredException;
+import com.ems.employee_management_system.repository.EmployeeRepository;
 import com.ems.employee_management_system.repository.RoleRepository;
 import com.ems.employee_management_system.repository.UserRepository;
 import com.ems.employee_management_system.security.JwtTokenProvider;
 import com.ems.employee_management_system.security.UserPrincipal;
 import com.ems.employee_management_system.service.interfaces.AuthService;
+import com.ems.employee_management_system.util.EmployeeCodeGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -46,6 +49,7 @@ public class AuthServiceImpl implements AuthService {
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final EmployeeRepository employeeRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
 
@@ -108,6 +112,38 @@ public class AuthServiceImpl implements AuthService {
 
         User saved = userRepository.save(user);
         log.info("New user registered: {}", saved.getUsername());
+
+        // Also create a linked Employee profile so it shows up in MySQL and the UI correctly
+        Employee employee = new Employee();
+        String fullName = request.getUsername();
+        String firstName = fullName;
+        String lastName = "Employee";
+
+        if (fullName.contains(" ")) {
+            String[] parts = fullName.split(" ", 2);
+            firstName = parts[0];
+            lastName = parts[1];
+        } else if (fullName.contains(".")) {
+            String[] parts = fullName.split("\\.", 2);
+            firstName = parts[0];
+            lastName = parts[1];
+        } else if (fullName.contains("_")) {
+            String[] parts = fullName.split("_", 2);
+            firstName = parts[0];
+            lastName = parts[1];
+        }
+
+        employee.setFirstName(firstName);
+        employee.setLastName(lastName);
+        employee.setEmail(request.getEmail());
+        employee.setUser(saved);
+        
+        long count = employeeRepository.count();
+        employee.setEmployeeCode(EmployeeCodeGenerator.generate(count + 1));
+        employee.setStatus(Employee.EmployeeStatus.ACTIVE);
+
+        employeeRepository.save(employee);
+        log.info("Linked Employee profile created for: {} with code {}", saved.getUsername(), employee.getEmployeeCode());
 
         Set<String> roleNames = saved.getRoles().stream()
                 .map(r -> r.getName().name())

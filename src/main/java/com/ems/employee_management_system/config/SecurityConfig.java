@@ -39,7 +39,14 @@ public class SecurityConfig {
             "/swagger-ui.html",
             "/api-docs/**",
             "/v3/api-docs/**",
-            "/uploads/**"
+            "/uploads/**",
+            "/",
+            "/index.html",
+            "/login.html",
+            "/css/**",
+            "/js/**",
+            "/*.html",
+            "/favicon.ico"
     };
 
     @Bean
@@ -62,13 +69,25 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers("/api/departments/**").hasAnyRole("ADMIN", "HR")
-                        .requestMatchers("/api/employees/**").hasAnyRole("ADMIN", "HR")
+                        .requestMatchers("/api/employees/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/payroll/run", "/api/payroll/export/**").hasAnyRole("ADMIN", "HR")
+                        .requestMatchers("/api/payroll/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/leaves/pending").hasAnyRole("ADMIN", "HR")
+                        .requestMatchers("/api/leaves/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/attendance/today", "/api/attendance/employee/**").hasAnyRole("ADMIN", "HR")
+                        .requestMatchers("/api/attendance/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/performance/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/projects/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/tasks/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/documents/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                        .requestMatchers("/api/dashboard/**", "/api/reports/**").hasAnyRole("ADMIN", "HR")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
+
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {

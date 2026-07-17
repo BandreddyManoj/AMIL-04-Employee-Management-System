@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EMS — Employee Management System</title>
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <!-- Custom CSS -->
+  <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div class="brand">
+      <h5><i class="fa-solid fa-leaf"></i> Forest EMS</h5>
+    </div>
+    <nav>
+      <div class="nav-section">Core Modules</div>
+      <a href="#" class="nav-link active" onclick="switchSection('dashboard', this)">
+        <i class="fa-solid fa-chart-line"></i> Dashboard
+      </a>
+      <a href="#" class="nav-link" onclick="switchSection('attendance', this)">
+        <i class="fa-solid fa-clock"></i> Attendance
+      </a>
+      <a href="#" class="nav-link" onclick="switchSection('leaves', this)">
+        <i class="fa-solid fa-calendar-minus"></i> Leave requests
+      </a>
+      <a href="#" class="nav-link" onclick="switchSection('projects', this)">
+        <i class="fa-solid fa-list-check"></i> Projects & Tasks
+      </a>
+      <a href="#" class="nav-link" onclick="switchSection('documents', this)">
+        <i class="fa-solid fa-folder-open"></i> Documents
+      </a>
+
+      <div class="nav-section hr-only">Management</div>
+      <a href="#" class="nav-link hr-only" onclick="switchSection('employees', this)">
+        <i class="fa-solid fa-users"></i> Employees
+      </a>
+      <a href="#" class="nav-link hr-only" onclick="switchSection('departments', this)">
+        <i class="fa-solid fa-network-wired"></i> Departments
+      </a>
+      <a href="#" class="nav-link hr-only" onclick="switchSection('payroll', this)">
+        <i class="fa-solid fa-wallet"></i> Payroll
+      </a>
+      <a href="#" class="nav-link hr-only" onclick="switchSection('performance', this)">
+        <i class="fa-solid fa-ranking-star"></i> Performance
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div>Logged in as:</div>
+      <strong id="sidebarUsername" class="text-white">User</strong>
+    </div>
+  </div>
+
+  <!-- Main Content Wrapper -->
+  <div id="main-content">
+    
+    <!-- Topbar -->
+    <div id="topbar">
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-outline-secondary d-md-none" onclick="toggleMobileSidebar()">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <h4 class="page-title text-gradient" id="topbarTitle">Dashboard</h4>
+      </div>
+      <div class="user-info">
+        <div class="avatar" id="userAvatar">U</div>
+        <button class="btn btn-sm btn-outline-ems" onclick="logout()">
+          <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
+        </button>
+      </div>
+    </div>
+
+    <!-- Page Body -->
+    <div class="page-body">
+      <div id="viewContainer" class="page-fade-in">
+        <!-- Views loaded dynamically here -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- SPA Javascript Logic -->
+  <script>
+    // Authentication Validation
+    const token = localStorage.getItem('ems_token');
+    if (!token) {
+      window.location.href = '/login.html';
+    }
+
+    const username = localStorage.getItem('ems_username') || 'Employee';
+    const rawRoles = localStorage.getItem('ems_roles') || '[]';
+    const roles = JSON.parse(rawRoles);
+    const userId = localStorage.getItem('ems_user_id');
+
+    // UI Initialization
+    document.getElementById('sidebarUsername').innerText = username;
+    document.getElementById('userAvatar').innerText = username.charAt(0).toUpperCase();
+
+    const isAdminOrHR = roles.includes('ROLE_ADMIN') || roles.includes('ROLE_HR');
+    if (!isAdminOrHR) {
+      document.querySelectorAll('.hr-only').forEach(el => el.remove());
+    }
+
+    // Toggle Mobile Sidebar
+    function toggleMobileSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+    }
+
+    // Toast Generator
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `ems-toast ${type}`;
+      
+      let icon = 'fa-circle-check text-success';
+      if (type === 'error') icon = 'fa-circle-xmark text-danger';
+      else if (type === 'info') icon = 'fa-circle-info text-info';
+
+      toast.innerHTML = `
+        <i class="fa-solid ${icon}"></i>
+        <div>${message}</div>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // Logout
+    function logout() {
+      localStorage.clear();
+      showToast('Logged out successfully', 'info');
+      setTimeout(() => {
+        window.location.href = '/login.html';
+      }, 800);
+    }
+
+    // Main fetch helper
+    async function apiFetch(url, options = {}) {
+      options.headers = options.headers || {};
+      options.headers['Authorization'] = `Bearer ${token}`;
+      if (!(options.body instanceof FormData)) {
+        options.headers['Content-Type'] = options.headers['Content-Type'] || 'application/json';
+      }
+
+      try {
+        const response = await fetch(url, options);
+        if (response.status === 401 || response.status === 403) {
+          logout();
+          return null;
+        }
+        return response;
+      } catch (err) {
+        showToast('Network error, please try again.', 'error');
+        throw err;
+      }
+    }
+
+    // Navigation state
+    let activeSection = 'dashboard';
+    function switchSection(sectionName, element) {
+      document.querySelectorAll('#sidebar nav a').forEach(a => a.classList.remove('active'));
+      if (element) {
+        element.classList.add('active');
+      }
+      
+      // Close mobile drawer if open
+      document.getElementById('sidebar').classList.remove('open');
+
+      const title = sectionName.charAt(0).toUpperCase() + sectionName.slice(1);
+      document.getElementById('topbarTitle').innerText = title;
+
+      // Animate transition
+      const container = document.getElementById('viewContainer');
+      container.style.opacity = 0;
+      container.style.transform = 'translateY(5px)';
+      
+      setTimeout(() => {
+        renderSection(sectionName);
+        container.style.opacity = 1;
+        container.style.transform = 'translateY(0)';
+      }, 150);
+    }
+
+    // Dynamic Render Engine
+    function renderSection(section) {
+      activeSection = section;
+      const container = document.getElementById('viewContainer');
+
+      if (section === 'dashboard') {
+        container.innerHTML = `
+          <div class="row g-4 animated-element">
+            <!-- Stats -->
+            <div class="col-md-3 col-sm-6">
+              <div class="stat-card">
+                <div class="stat-icon indigo"><i class="fa-solid fa-users"></i></div>
+                <div>
+                  <div class="stat-val" id="statEmployees">-</div>
+                  <div class="stat-lbl">Active Staff</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+              <div class="stat-card">
+                <div class="stat-icon green"><i class="fa-solid fa-clock"></i></div>
+                <div>
+                  <div class="stat-val" id="statAttendance">-</div>
+                  <div class="stat-lbl">Present Today</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+              <div class="stat-card">
+                <div class="stat-icon amber"><i class="fa-solid fa-calendar-minus"></i></div>
+                <div>
+                  <div class="stat-val" id="statLeaves">-</div>
+                  <div class="stat-lbl">Pending Leaves</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+              <div class="stat-card">
+                <div class="stat-icon purple"><i class="fa-solid fa-diagram-project"></i></div>
+                <div>
+                  <div class="stat-val" id="statProjects">-</div>
+                  <div class="stat-lbl">Active Projects</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-4 mt-2 animated-element delay-1">
+            <div class="col-md-8">
+              <div class="ems-card h-100">
+                <h5 class="mb-4"><i class="fa-solid fa-bullhorn text-gradient"></i> Quick Notifications</h5>
+                <div class="alert bg-dark text-white border-secondary mb-3">
+                  <strong>Notice:</strong> High-performance reviews are scheduled for completion by Friday.
+                </div>
+                <div class="alert bg-dark text-white border-secondary mb-0">
+                  <strong>Security Reminder:</strong> Do not share your login credentials or reset links.
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="ems-card h-100 text-center">
+                <h5><i class="fa-solid fa-stopwatch text-gradient"></i> Shift Logger</h5>
+                <p class="text-muted small">Record your today's attendance directly here.</p>
+                <div class="d-grid gap-2 mt-4">
+                  <button class="btn btn-ems btn-primary-ems justify-content-center" onclick="clockIn()"><i class="fa-solid fa-sign-in-alt"></i> Clock In</button>
+                  <button class="btn btn-ems btn-outline-ems justify-content-center" onclick="clockOut()"><i class="fa-solid fa-sign-out-alt"></i> Clock Out</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        loadDashboardStats();
+      }
+
+      else if (section === 'attendance') {
+        container.innerHTML = `
+          <div class="ems-card animated-element">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+              <h5><i class="fa-solid fa-business-time"></i> Attendance Logger</h5>
+              <div class="d-flex gap-2">
+                <button class="btn btn-ems btn-primary-ems" onclick="clockIn()"><i class="fa-solid fa-check"></i> Clock In</button>
+                <button class="btn btn-ems btn-outline-ems" onclick="clockOut()"><i class="fa-solid fa-right-from-bracket"></i> Clock Out</button>
+              </div>
+            </div>
+            <hr class="divider">
+            <h6>Your Attendance History</h6>
+            <div class="table-responsive mt-3">
+              <table class="ems-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Clock In</th>
+                    <th>Clock Out</th>
+                    <th>Work Hours</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="attendanceTableBody">
+                  <tr><td colspan="5" class="text-center text-muted">Loading logs...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        loadAttendanceHistory();
+      }
+
+      else if (section === 'leaves') {
+        container.innerHTML = `
+          <div class="row g-4 animated-element">
+            <div class="col-md-5">
+              <div class="ems-card">
+                <h5>Apply for Leave</h5>
+                <form id="leaveForm" class="mt-3">
+                  <div class="mb-3">
+                    <label class="ems-label">Leave Type</label>
+                    <select id="leaveType" class="ems-input bg-transparent border-secondary" required>
+                      <option value="SICK" class="bg-dark text-white">Sick Leave</option>
+                      <option value="CASUAL" class="bg-dark text-white">Casual Leave</option>
+                      <option value="MATERNITY" class="bg-dark text-white">Maternity Leave</option>
+                      <option value="PATERNITY" class="bg-dark text-white">Paternity Leave</option>
+                      <option value="UNPAID" class="bg-dark text-white">Unpaid Leave</option>
+                    </select>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">Start Date</label>
+                    <input type="date" id="leaveStart" class="ems-input" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">End Date</label>
+                    <input type="date" id="leaveEnd" class="ems-input" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">Reason</label>
+                    <textarea id="leaveReason" class="ems-input" rows="3" placeholder="State reason briefly" required></textarea>
+                  </div>
+                  <button type="submit" class="btn-ems btn-primary-ems w-100 justify-content-center">Submit Application</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="col-md-7">
+              <div class="ems-card mb-4">
+                <h5>My Leave Tracker</h5>
+                <div class="table-responsive mt-3">
+                  <table class="ems-table">
+                    <thead>
+                      <tr>
+                        <th>Period</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Approver</th>
+                      </tr>
+                    </thead>
+                    <tbody id="myLeavesTable">
+                      <tr><td colspan="4" class="text-center text-muted">Loading list...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="ems-card hr-only-card d-none">
+                <h5>Review Queue (Pending Approvals)</h5>
+                <div class="table-responsive mt-3">
+                  <table class="ems-table">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th>Dates</th>
+                        <th>Reason</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="pendingLeavesTable">
+                      <tr><td colspan="4" class="text-center text-muted">Loading approvals...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        setupLeaveEvents();
+        loadLeaveLogs();
+        if (isAdminOrHR) {
+          document.querySelector('.hr-only-card').classList.remove('d-none');
+          loadPendingLeaves();
+        }
+      }
+
+      else if (section === 'projects') {
+        container.innerHTML = `
+          <div class="row g-4 animated-element">
+            <div class="col-md-6">
+              <div class="ems-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                  <h5>Active Projects</h5>
+                  <button class="btn btn-sm btn-ems btn-primary-ems hr-only" onclick="showAddProjectModal()"><i class="fa-solid fa-plus"></i> New Project</button>
+                </div>
+                <div id="projectList" class="d-flex flex-column gap-3 mt-3">
+                  <!-- Dynamic project cards -->
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="ems-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                  <h5>Tasks assigned to me</h5>
+                </div>
+                <div id="taskList" class="d-flex flex-column gap-3 mt-3">
+                  <!-- Dynamic tasks list -->
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        loadProjectsAndTasks();
+      }
+
+      else if (section === 'documents') {
+        container.innerHTML = `
+          <div class="ems-card animated-element">
+            <h5>My Uploaded Files</h5>
+            <div class="row mt-4">
+              <div class="col-md-4">
+                <div class="border border-secondary p-3 rounded bg-dark">
+                  <h6>Upload New Document</h6>
+                  <form id="docUploadForm" class="mt-3">
+                    <div class="mb-3">
+                      <label class="ems-label">Document Category</label>
+                      <select id="docType" class="ems-input bg-transparent border-secondary" required>
+                        <option value="RESUME" class="bg-dark text-white">Resume / CV</option>
+                        <option value="ID_PROOF" class="bg-dark text-white">ID Proof</option>
+                        <option value="CONTRACT" class="bg-dark text-white">Employment Contract</option>
+                        <option value="OTHER" class="bg-dark text-white">Other Attachment</option>
+                      </select>
+                    </div>
+                    <div class="mb-3">
+                      <label class="ems-label">Choose File</label>
+                      <input type="file" id="docFile" class="ems-input" required>
+                    </div>
+                    <button type="submit" class="btn-ems btn-primary-ems w-100 justify-content-center">Upload</button>
+                  </form>
+                </div>
+              </div>
+              <div class="col-md-8">
+                <div class="table-responsive">
+                  <table class="ems-table">
+                    <thead>
+                      <tr>
+                        <th>Filename</th>
+                        <th>Type</th>
+                        <th>Uploaded On</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="myDocsTable">
+                      <tr><td colspan="4" class="text-center text-muted">No documents found.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        setupDocUpload();
+        loadDocuments();
+      }
+
+      else if (section === 'employees') {
+        container.innerHTML = `
+          <div class="row g-4 animated-element">
+            <div class="col-md-4">
+              <div class="ems-card">
+                <h5>Register New Employee</h5>
+                <p class="text-muted small">Creates profile directly in MySQL database</p>
+                <form id="addEmployeeForm" class="mt-3">
+                  <div class="mb-2">
+                    <label class="ems-label">First Name</label>
+                    <input type="text" id="empFirst" class="ems-input" required>
+                  </div>
+                  <div class="mb-2">
+                    <label class="ems-label">Last Name</label>
+                    <input type="text" id="empLast" class="ems-input" required>
+                  </div>
+                  <div class="mb-2">
+                    <label class="ems-label">Email</label>
+                    <input type="email" id="empEmail" class="ems-input" required>
+                  </div>
+                  <div class="mb-2">
+                    <label class="ems-label">Designation</label>
+                    <input type="text" id="empDesig" class="ems-input" required>
+                  </div>
+                  <div class="mb-2">
+                    <label class="ems-label">Joining Date</label>
+                    <input type="date" id="empJoin" class="ems-input" required>
+                  </div>
+                  <div class="mb-2">
+                    <label class="ems-label">Salary (Monthly)</label>
+                    <input type="number" id="empSalary" class="ems-input" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">Department ID</label>
+                    <input type="number" id="empDept" class="ems-input" value="1" required>
+                  </div>
+                  <button type="submit" class="btn-ems btn-primary-ems w-100 justify-content-center">Save Profile</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="col-md-8">
+              <div class="ems-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                  <h5>Staff Directory</h5>
+                  <button class="btn btn-sm btn-ems btn-outline-ems" onclick="exportEmployees()"><i class="fa-solid fa-file-excel"></i> Export Excel</button>
+                </div>
+                <div class="table-responsive">
+                  <table class="ems-table">
+                    <thead>
+                      <tr>
+                        <th>Code</th>
+                        <th>Name</th>
+                        <th>Designation</th>
+                        <th>Status</th>
+                        <th>QR Card</th>
+                      </tr>
+                    </thead>
+                    <tbody id="employeesTable">
+                      <tr><td colspan="5" class="text-center text-muted">Loading Directory...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        setupEmployeeEvents();
+        loadEmployees();
+      }
+
+      else if (section === 'departments') {
+        container.innerHTML = `
+          <div class="ems-card animated-element">
+            <h5>Departments Directory</h5>
+            <p class="text-muted small">Database structure view of departments.</p>
+            <div class="table-responsive mt-3">
+              <table class="ems-table">
+                <thead>
+                  <tr>
+                    <th>Dept ID</th>
+                    <th>Name</th>
+                    <th>Code</th>
+                    <th>Employees</th>
+                  </tr>
+                </thead>
+                <tbody id="deptsTable">
+                  <tr><td colspan="4" class="text-center text-muted">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        loadDepartments();
+      }
+
+      else if (section === 'payroll') {
+        container.innerHTML = `
+          <div class="ems-card animated-element">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+              <h5>Payroll Ledger</h5>
+              <button class="btn btn-ems btn-outline-ems" onclick="exportPayroll()"><i class="fa-solid fa-file-excel"></i> Export All Excel</button>
+            </div>
+            <div class="row mt-3">
+              <div class="col-md-4">
+                <div class="border border-secondary p-3 rounded bg-dark">
+                  <h6>Process Salary Run</h6>
+                  <form id="payrollForm" class="mt-3">
+                    <div class="mb-3">
+                      <label class="ems-label">Employee ID</label>
+                      <input type="number" id="payEmpId" class="ems-input" placeholder="e.g. 1" required>
+                    </div>
+                    <div class="mb-3">
+                      <label class="ems-label">Start Period</label>
+                      <input type="date" id="payStart" class="ems-input" required>
+                    </div>
+                    <div class="mb-3">
+                      <label class="ems-label">End Period</label>
+                      <input type="date" id="payEnd" class="ems-input" required>
+                    </div>
+                    <div class="mb-3">
+                      <label class="ems-label">Allowances</label>
+                      <input type="number" id="payAllowances" class="ems-input" value="0">
+                    </div>
+                    <div class="mb-3">
+                      <label class="ems-label">Deductions</label>
+                      <input type="number" id="payDeductions" class="ems-input" value="0">
+                    </div>
+                    <button type="submit" class="btn-ems btn-primary-ems w-100 justify-content-center">Execute Run</button>
+                  </form>
+                </div>
+              </div>
+              <div class="col-md-8">
+                <h6>My Payslips / Historical Run Records</h6>
+                <div class="table-responsive mt-3">
+                  <table class="ems-table">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th>Period</th>
+                        <th>Net Pay</th>
+                        <th>Status</th>
+                        <th>Payslip PDF</th>
+                      </tr>
+                    </thead>
+                    <tbody id="payrollTable">
+                      <tr><td colspan="5" class="text-center text-muted">No runs processed.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        setupPayrollEvents();
+        loadPayrollHistory();
+      }
+
+      else if (section === 'performance') {
+        container.innerHTML = `
+          <div class="row g-4 animated-element">
+            <div class="col-md-4">
+              <div class="ems-card">
+                <h5>Submit Review</h5>
+                <form id="reviewForm" class="mt-3">
+                  <div class="mb-3">
+                    <label class="ems-label">Employee ID</label>
+                    <input type="number" id="revEmpId" class="ems-input" placeholder="e.g. 1" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">Rating (1-5)</label>
+                    <input type="number" id="revRating" class="ems-input" min="1" max="5" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">Review Date</label>
+                    <input type="date" id="revDate" class="ems-input" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">Feedback</label>
+                    <textarea id="revFeedback" class="ems-input" rows="3" required></textarea>
+                  </div>
+                  <div class="mb-3">
+                    <label class="ems-label">Target Goals</label>
+                    <textarea id="revGoals" class="ems-input" rows="2" required></textarea>
+                  </div>
+                  <button type="submit" class="btn-ems btn-primary-ems w-100 justify-content-center">Submit Evaluation</button>
+                </form>
+              </div>
+            </div>
+            <div class="col-md-8">
+              <div class="ems-card">
+                <h5>My Reviews & Goals</h5>
+                <div class="table-responsive mt-3">
+                  <table class="ems-table">
+                    <thead>
+                      <tr>
+                        <th>Reviewer</th>
+                        <th>Date</th>
+                        <th>Rating</th>
+                        <th>Feedback</th>
+                        <th>Goals</th>
+                      </tr>
+                    </thead>
+                    <tbody id="reviewsTable">
+                      <tr><td colspan="5" class="text-center text-muted">No reviews recorded.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        setupReviewEvents();
+        loadPerformanceReviews();
+      }
+    }
+
+    // --- Dynamic APIs integration ---
+
+    // 1. Dashboard Stats Loader
+    async function loadDashboardStats() {
+      try {
+        const res = await apiFetch('/api/dashboard/stats');
+        if (res && res.ok) {
+          const body = await res.json();
+          const stats = body.data;
+          document.getElementById('statEmployees').innerText = stats.activeEmployees || 0;
+          document.getElementById('statAttendance').innerText = stats.todayPresentCount || 0;
+          document.getElementById('statLeaves').innerText = stats.pendingLeaveRequests || 0;
+          document.getElementById('statProjects').innerText = stats.activeProjects || 0;
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // 2. Attendance Clock in/out
+    async function clockIn() {
+      try {
+        const res = await apiFetch('/api/attendance/check-in', { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+          showToast('Clocked in successfully!', 'success');
+          if (activeSection === 'attendance') loadAttendanceHistory();
+          loadDashboardStats();
+        } else {
+          showToast(data.message || 'Already checked in today', 'error');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function clockOut() {
+      try {
+        const res = await apiFetch('/api/attendance/check-out', { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+          showToast('Clocked out successfully!', 'success');
+          if (activeSection === 'attendance') loadAttendanceHistory();
+          loadDashboardStats();
+        } else {
+          showToast(data.message || 'Error clocking out today', 'error');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // Attendance History Table
+    async function loadAttendanceHistory() {
+      try {
+        const res = await apiFetch('/api/attendance/me');
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data.content || [];
+          const tbody = document.getElementById('attendanceTableBody');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">No attendance logs available.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.date}</td>
+              <td>${item.clockInTime ? item.clockInTime.split('T')[1].substring(0, 5) : '-'}</td>
+              <td>${item.clockOutTime ? item.clockOutTime.split('T')[1].substring(0, 5) : '-'}</td>
+              <td>${item.workHours || 0} hrs</td>
+              <td><span class="badge-ems badge-active">${item.status}</span></td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // 3. Leave events & loading
+    function setupLeaveEvents() {
+      const form = document.getElementById('leaveForm');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const leaveType = document.getElementById('leaveType').value;
+        const startDate = document.getElementById('leaveStart').value;
+        const endDate = document.getElementById('leaveEnd').value;
+        const reason = document.getElementById('leaveReason').value;
+
+        try {
+          const res = await apiFetch('/api/leaves', {
+            method: 'POST',
+            body: JSON.stringify({ leaveType, startDate, endDate, reason })
+          });
+          if (res && res.ok) {
+            showToast('Leave request submitted!', 'success');
+            form.reset();
+            loadLeaveLogs();
+          } else {
+            const data = await res.json();
+            showToast(data.message || 'Error applying leave', 'error');
+          }
+        } catch (err) { console.error(err); }
+      });
+    }
+
+    async function loadLeaveLogs() {
+      try {
+        const res = await apiFetch('/api/leaves/me');
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data.content || [];
+          const tbody = document.getElementById('myLeavesTable');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">No leave records.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.startDate} to ${item.endDate}</td>
+              <td>${item.leaveType}</td>
+              <td><span class="badge-ems badge-${item.status.toLowerCase()}">${item.status}</span></td>
+              <td>${item.approvedByName || 'Pending'}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadPendingLeaves() {
+      try {
+        const res = await apiFetch('/api/leaves/pending');
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data || [];
+          const tbody = document.getElementById('pendingLeavesTable');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">No pending approvals.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.employeeName}</td>
+              <td>${item.startDate} to ${item.endDate}</td>
+              <td>${item.reason}</td>
+              <td>
+                <div class="d-flex gap-1">
+                  <button class="btn btn-sm btn-ems btn-primary-ems py-1px px-2" onclick="approveLeave(${item.id})"><i class="fa-solid fa-check"></i></button>
+                  <button class="btn btn-sm btn-ems btn-danger-ems py-1px px-2" onclick="rejectLeave(${item.id})"><i class="fa-solid fa-times"></i></button>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function approveLeave(id) {
+      try {
+        const res = await apiFetch(`/api/leaves/${id}/approve`, {
+          method: 'PATCH',
+          body: JSON.stringify({ approved: true })
+        });
+        if (res && res.ok) {
+          showToast('Request Approved!', 'success');
+          loadPendingLeaves();
+          loadLeaveLogs();
+          loadDashboardStats();
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function rejectLeave(id) {
+      const reason = prompt('Rejection reason:') || 'Policy restrictions';
+      try {
+        const res = await apiFetch(`/api/leaves/${id}/reject`, {
+          method: 'PATCH',
+          body: JSON.stringify({ approved: false, rejectionReason: reason })
+        });
+        if (res && res.ok) {
+          showToast('Request Rejected!', 'warning');
+          loadPendingLeaves();
+          loadLeaveLogs();
+          loadDashboardStats();
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // 4. Projects & Tasks
+    async function loadProjectsAndTasks() {
+      try {
+        // Load Projects
+        const resProj = await apiFetch('/api/projects');
+        const bodyProj = await resProj.json();
+        const projects = bodyProj.data.content || [];
+        const projDiv = document.getElementById('projectList');
+        if (projects.length === 0) {
+          projDiv.innerHTML = `<div class="text-center text-muted small py-3">No projects created yet.</div>`;
+        } else {
+          projDiv.innerHTML = projects.map(p => `
+            <div class="p-3 border border-secondary rounded bg-dark">
+              <div class="d-flex justify-content-between align-items-start">
+                <h6 class="mb-1 text-white">${p.name}</h6>
+                <span class="badge-ems badge-active">${p.status}</span>
+              </div>
+              <p class="text-muted small mb-2">${p.description}</p>
+              <div class="d-flex justify-content-between text-muted extra-small">
+                <span>Start: ${p.startDate}</span>
+                <span>Budget: $${p.budget}</span>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        // Load Assigned Tasks
+        const resTasks = await apiFetch('/api/tasks/me');
+        const bodyTasks = await resTasks.json();
+        const tasks = bodyTasks.data.content || [];
+        const taskDiv = document.getElementById('taskList');
+        if (tasks.length === 0) {
+          taskDiv.innerHTML = `<div class="text-center text-muted small py-3">No tasks assigned to you.</div>`;
+        } else {
+          taskDiv.innerHTML = tasks.map(t => `
+            <div class="p-3 border border-secondary rounded bg-dark">
+              <div class="d-flex justify-content-between align-items-center">
+                <h6 class="mb-1 text-white">${t.title}</h6>
+                <span class="badge-ems badge-pending">${t.status}</span>
+              </div>
+              <p class="text-muted small mb-2">${t.description}</p>
+              <div class="d-flex justify-content-between text-muted extra-small">
+                <span>Project: ${t.projectName}</span>
+                <span>Due: ${t.dueDate}</span>
+              </div>
+              <div class="mt-2 text-end">
+                <select onchange="updateTaskStatus(${t.id}, this.value)" class="ems-input bg-transparent py-1 fs-7 d-inline-block w-auto">
+                  <option class="bg-dark" value="">Update Status</option>
+                  <option class="bg-dark" value="TODO">TODO</option>
+                  <option class="bg-dark" value="IN_PROGRESS">IN_PROGRESS</option>
+                  <option class="bg-dark" value="DONE">DONE</option>
+                </select>
+              </div>
+            </div>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function updateTaskStatus(id, status) {
+      if (!status) return;
+      try {
+        const res = await apiFetch(`/api/tasks/${id}/status?status=${status}`, { method: 'PATCH' });
+        if (res && res.ok) {
+          showToast('Task updated successfully!', 'success');
+          loadProjectsAndTasks();
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // 5. Documents Upload
+    function setupDocUpload() {
+      const form = document.getElementById('docUploadForm');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const type = document.getElementById('docType').value;
+        const fileInput = document.getElementById('docFile');
+        if (!fileInput.files.length) return;
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        try {
+          const res = await apiFetch(`/api/documents?documentType=${type}`, {
+            method: 'POST',
+            body: formData
+          });
+          if (res && res.ok) {
+            showToast('Document uploaded successfully!', 'success');
+            form.reset();
+            loadDocuments();
+          } else {
+            showToast('File upload failed', 'error');
+          }
+        } catch (err) { console.error(err); }
+      });
+    }
+
+    async function loadDocuments() {
+      try {
+        const res = await apiFetch('/api/documents/me');
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data.content || [];
+          const tbody = document.getElementById('myDocsTable');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">No files cataloged.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.fileName}</td>
+              <td>${item.documentType}</td>
+              <td>${item.uploadDate.split('T')[0]}</td>
+              <td>
+                <a href="${item.fileUrl}" target="_blank" class="btn btn-sm btn-ems btn-outline-ems"><i class="fa-solid fa-download"></i> View</a>
+              </td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // 6. Employees Directory & Save Form
+    function setupEmployeeEvents() {
+      const form = document.getElementById('addEmployeeForm');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const firstName = document.getElementById('empFirst').value;
+        const lastName = document.getElementById('empLast').value;
+        const email = document.getElementById('empEmail').value;
+        const designation = document.getElementById('empDesig').value;
+        const joiningDate = document.getElementById('empJoin').value;
+        const salary = document.getElementById('empSalary').value;
+        const departmentId = document.getElementById('empDept').value;
+
+        try {
+          const res = await apiFetch('/api/employees', {
+            method: 'POST',
+            body: JSON.stringify({
+              firstName, lastName, email, designation, joiningDate, salary, departmentId
+            })
+          });
+          if (res && res.ok) {
+            showToast('Employee profile added in MySQL!', 'success');
+            form.reset();
+            loadEmployees();
+          } else {
+            const data = await res.json();
+            showToast(data.message || 'Validation error saving profile', 'error');
+          }
+        } catch (err) { console.error(err); }
+      });
+    }
+
+    async function loadEmployees() {
+      try {
+        const res = await apiFetch('/api/employees?size=50');
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data.content || [];
+          const tbody = document.getElementById('employeesTable');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">No employees registered.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.employeeCode}</td>
+              <td><strong>${item.fullName}</strong><div class="text-muted extra-small">${item.email}</div></td>
+              <td>${item.designation}</td>
+              <td><span class="badge-ems badge-active">${item.status}</span></td>
+              <td>
+                <a href="/api/employees/${item.id}/qr" target="_blank" class="btn btn-sm btn-ems btn-outline-ems py-0 px-2"><i class="fa-solid fa-qrcode"></i> View QR</a>
+              </td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    function exportEmployees() {
+      window.open(`/api/reports/employees/excel?Authorization=Bearer ${token}`, '_blank');
+    }
+
+    // 7. Departments Loader
+    async function loadDepartments() {
+      try {
+        const res = await apiFetch('/api/departments');
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data || [];
+          const tbody = document.getElementById('deptsTable');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">No departments cataloged.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.id}</td>
+              <td><strong>${item.departmentName}</strong></td>
+              <td>${item.departmentCode}</td>
+              <td>${item.employeeCount || 0} members</td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // 8. Payroll calculation & slips
+    function setupPayrollEvents() {
+      const form = document.getElementById('payrollForm');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const employeeId = document.getElementById('payEmpId').value;
+        const payPeriodStart = document.getElementById('payStart').value;
+        const payPeriodEnd = document.getElementById('payEnd').value;
+        const allowances = document.getElementById('payAllowances').value;
+        const deductions = document.getElementById('payDeductions').value;
+
+        try {
+          const res = await apiFetch('/api/payroll/run', {
+            method: 'POST',
+            body: JSON.stringify({ employeeId, payPeriodStart, payPeriodEnd, allowances, deductions })
+          });
+          if (res && res.ok) {
+            showToast('Payroll processed!', 'success');
+            form.reset();
+            loadPayrollHistory();
+          } else {
+            const data = await res.json();
+            showToast(data.message || 'Run already generated for this employee and period', 'error');
+          }
+        } catch (err) { console.error(err); }
+      });
+    }
+
+    async function loadPayrollHistory() {
+      try {
+        // As standard employee, it returns personal history, as HR returns employee history
+        const url = isAdminOrHR ? `/api/payroll/employee/1?size=50` : '/api/payroll/me';
+        const res = await apiFetch(url);
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data.content || [];
+          const tbody = document.getElementById('payrollTable');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">No salary logs available.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.employeeName} (${item.employeeCode})</td>
+              <td>${item.payPeriodStart} to ${item.payPeriodEnd}</td>
+              <td><strong>$${item.netPay}</strong></td>
+              <td><span class="badge-ems badge-approved">${item.status}</span></td>
+              <td>
+                <a href="/api/payroll/${item.id}/payslip" target="_blank" class="btn btn-sm btn-ems btn-outline-ems py-0 px-2"><i class="fa-solid fa-file-pdf"></i> Download</a>
+              </td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    function exportPayroll() {
+      window.open('/api/payroll/export/excel', '_blank');
+    }
+
+    // 9. Performance Reviews
+    function setupReviewEvents() {
+      const form = document.getElementById('reviewForm');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const employeeId = document.getElementById('revEmpId').value;
+        const rating = document.getElementById('revRating').value;
+        const reviewDate = document.getElementById('revDate').value;
+        const feedback = document.getElementById('revFeedback').value;
+        const goals = document.getElementById('revGoals').value;
+
+        try {
+          const res = await apiFetch('/api/performance', {
+            method: 'POST',
+            body: JSON.stringify({ employeeId, rating, reviewDate, feedback, goals })
+          });
+          if (res && res.ok) {
+            showToast('Performance review submitted!', 'success');
+            form.reset();
+            loadPerformanceReviews();
+          } else {
+            showToast('Failed to save review', 'error');
+          }
+        } catch (err) { console.error(err); }
+      });
+    }
+
+    async function loadPerformanceReviews() {
+      try {
+        const url = isAdminOrHR ? `/api/performance/employee/1?size=50` : '/api/performance/me';
+        const res = await apiFetch(url);
+        if (res && res.ok) {
+          const body = await res.json();
+          const list = body.data.content || [];
+          const tbody = document.getElementById('reviewsTable');
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">No performance logs.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = list.map(item => `
+            <tr>
+              <td>${item.reviewerName || 'Reviewer'}</td>
+              <td>${item.reviewDate}</td>
+              <td><span class="badge bg-success">${item.rating} / 5</span></td>
+              <td>${item.feedback}</td>
+              <td>${item.goals}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // Default Load on start
+    window.onload = () => {
+      renderSection('dashboard');
+    };
+  </script>
+</body>
+</html>

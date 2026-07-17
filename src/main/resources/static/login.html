@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EMS — Sign In</title>
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <!-- Custom Styling -->
+  <link href="/css/style.css" rel="stylesheet">
+  <style>
+    .auth-toggle-link {
+      cursor: pointer;
+      color: var(--primary);
+      text-decoration: underline;
+      font-weight: 500;
+    }
+    .auth-toggle-link:hover {
+      color: var(--primary-dk);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="login-wrapper">
+    <!-- Login Card -->
+    <div class="login-card" id="loginCard">
+      <div class="login-logo">
+        <i class="fa-solid fa-leaf text-white"></i>
+      </div>
+      <h3 class="text-center mb-2 font-weight-bold">Welcome Back</h3>
+      <p class="text-center text-muted small mb-4">Sign in to access your Employee Dashboard</p>
+
+      <form id="loginForm">
+        <div class="mb-3">
+          <label for="loginUsername" class="ems-label">Username</label>
+          <div class="input-group">
+            <span class="input-group-text bg-transparent border-secondary border-end-0 text-muted"><i class="fa-solid fa-user"></i></span>
+            <input type="text" id="loginUsername" class="ems-input border-start-0 ps-0" placeholder="Enter your username" required>
+          </div>
+        </div>
+        <div class="mb-4">
+          <label for="loginPassword" class="ems-label">Password</label>
+          <div class="input-group">
+            <span class="input-group-text bg-transparent border-secondary border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
+            <input type="password" id="loginPassword" class="ems-input border-start-0 ps-0" placeholder="Enter your password" required>
+          </div>
+        </div>
+        <button type="submit" class="btn-ems btn-primary-ems w-100 justify-content-center py-2.5 mb-3">
+          Sign In &nbsp;<i class="fa-solid fa-arrow-right-to-bracket"></i>
+        </button>
+        <p class="text-center small text-muted mb-0">
+          Don't have an account? <span class="auth-toggle-link" onclick="toggleAuth(true)">Register here</span>
+        </p>
+      </form>
+    </div>
+
+    <!-- Register Card (Hidden by default) -->
+    <div class="login-card d-none" id="registerCard">
+      <div class="login-logo">
+        <i class="fa-solid fa-user-plus text-white"></i>
+      </div>
+      <h3 class="text-center mb-2 font-weight-bold">Create Account</h3>
+      <p class="text-center text-muted small mb-4">Register a new profile to get started</p>
+
+      <form id="registerForm">
+        <div class="mb-3">
+          <label for="registerUsername" class="ems-label">Username</label>
+          <div class="input-group">
+            <span class="input-group-text bg-transparent border-secondary border-end-0 text-muted"><i class="fa-solid fa-user"></i></span>
+            <input type="text" id="registerUsername" class="ems-input border-start-0 ps-0" placeholder="Choose a username" required minlength="4">
+          </div>
+        </div>
+        <div class="mb-3">
+          <label for="registerEmail" class="ems-label">Email Address</label>
+          <div class="input-group">
+            <span class="input-group-text bg-transparent border-secondary border-end-0 text-muted"><i class="fa-solid fa-envelope"></i></span>
+            <input type="email" id="registerEmail" class="ems-input border-start-0 ps-0" placeholder="Enter your email" required>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label for="registerPassword" class="ems-label">Password</label>
+          <div class="input-group">
+            <span class="input-group-text bg-transparent border-secondary border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
+            <input type="password" id="registerPassword" class="ems-input border-start-0 ps-0" placeholder="At least 8 chars (A, a, 1, @)" required>
+          </div>
+        </div>
+        <div class="mb-4">
+          <label for="registerRole" class="ems-label">Register As</label>
+          <select id="registerRole" class="ems-input bg-transparent border-secondary">
+            <option value="ROLE_EMPLOYEE" class="bg-dark text-white">Employee</option>
+            <option value="ROLE_HR" class="bg-dark text-white">HR Officer</option>
+            <option value="ROLE_ADMIN" class="bg-dark text-white">Administrator</option>
+          </select>
+        </div>
+        <button type="submit" class="btn-ems btn-primary-ems w-100 justify-content-center py-2.5 mb-3">
+          Register &nbsp;<i class="fa-solid fa-user-check"></i>
+        </button>
+        <p class="text-center small text-muted mb-0">
+          Already have an account? <span class="auth-toggle-link" onclick="toggleAuth(false)">Sign in here</span>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- JavaScript authentication handling -->
+  <script>
+    // Redirect if already logged in
+    if (localStorage.getItem('ems_token')) {
+      window.location.href = '/index.html';
+    }
+
+    function toggleAuth(showRegister) {
+      const loginCard = document.getElementById('loginCard');
+      const registerCard = document.getElementById('registerCard');
+
+      if (showRegister) {
+        loginCard.classList.add('d-none');
+        registerCard.classList.remove('d-none');
+      } else {
+        registerCard.classList.add('d-none');
+        loginCard.classList.remove('d-none');
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `ems-toast ${type}`;
+      
+      let icon = 'fa-circle-check text-success';
+      if (type === 'error') icon = 'fa-circle-xmark text-danger';
+      else if (type === 'info') icon = 'fa-circle-info text-info';
+
+      toast.innerHTML = `
+        <i class="fa-solid ${icon}"></i>
+        <div>${message}</div>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // Handle Login
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('loginUsername').value;
+      const password = document.getElementById('loginPassword').value;
+
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        
+        const data = await response.json();
+        if (response.ok) {
+          localStorage.setItem('ems_token', data.data.accessToken);
+          localStorage.setItem('ems_username', data.data.username);
+          localStorage.setItem('ems_roles', JSON.stringify(data.data.roles));
+          localStorage.setItem('ems_user_id', data.data.userId);
+          
+          showToast('Login successful! Redirecting...', 'success');
+          setTimeout(() => {
+            window.location.href = '/index.html';
+          }, 1000);
+        } else {
+          showToast(data.message || 'Invalid username or password', 'error');
+        }
+      } catch (err) {
+        showToast('Server connection failed. Please check your backend.', 'error');
+      }
+    });
+
+    // Handle Register
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('registerUsername').value;
+      const email = document.getElementById('registerEmail').value;
+      const password = document.getElementById('registerPassword').value;
+      const role = document.getElementById('registerRole').value;
+
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username,
+            email,
+            password,
+            roles: [role]
+          })
+        });
+
+        const data = await response.json();
+        if (response.ok) {
+          showToast('Registration successful! You can now log in.', 'success');
+          setTimeout(() => {
+            toggleAuth(false);
+            document.getElementById('loginUsername').value = username;
+          }, 1500);
+        } else {
+          showToast(data.message || 'Registration failed. Try again.', 'error');
+        }
+      } catch (err) {
+        showToast('Server connection failed. Please check your backend.', 'error');
+      }
+    });
+  </script>
+</body>
+</html>
